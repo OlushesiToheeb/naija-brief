@@ -14,16 +14,12 @@ FROM node:${NODE_VERSION}-slim AS builder
 WORKDIR /app
 
 # Manifests first, so the dependency layer caches independently of source edits.
-# Every workspace manifest is needed for npm to validate the lockfile, even
-# though only the API's dependencies get installed.
+# Every workspace manifest must be present or npm ci rejects the lockfile.
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
-# Scoped to the API: apps/web keeps next/react/@next-swc in `dependencies`, and
-# `npm prune --omit=dev` would NOT strip them — that is ~300MB of browser
-# toolchain the server never loads, in every layer and every deploy pull.
-RUN npm ci --workspace apps/api --include-workspace-root
+RUN npm ci
 
 # The shared package is type-only and ships raw TypeScript, so the API build
 # just needs it on disk.
@@ -31,8 +27,13 @@ COPY packages/shared packages/shared
 COPY apps/api apps/api
 RUN npm run build --workspace apps/api
 
-# Everything the server needs at runtime lives in "dependencies".
-RUN npm prune --omit=dev
+# Drop the web workspace BEFORE pruning. apps/web keeps next/react/@next-swc in
+# `dependencies`, so `npm prune --omit=dev` alone leaves them in place — ~300MB
+# of browser toolchain the server never loads, in every layer and every deploy
+# pull. Removing the workspace makes them extraneous so prune can collect them.
+# (`npm ci --workspace apps/api` does NOT help: it scopes what gets linked, not
+# what gets installed — the whole lockfile lands either way.)
+RUN rm -rf apps/web node_modules/web && npm prune --omit=dev
 
 # ── run ─────────────────────────────────────────────────────────────────────
 FROM node:${NODE_VERSION}-slim AS runner
