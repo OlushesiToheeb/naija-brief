@@ -2,14 +2,6 @@
 // Everything here is erased at compile time — no runtime code lives in this
 // package, so consumers use `import type { ... } from "@naija-brief/shared"`.
 
-export type SectionId =
-  | "politics"
-  | "tech"
-  | "business"
-  | "markets"
-  | "sports"
-  | "world";
-
 export interface BriefStory {
   id: string;
   headline: string;
@@ -17,12 +9,11 @@ export interface BriefStory {
   source: string;
   link: string;
   publishedAt: string | null;
-  /** Full article text, used to ground the drill-down chat. */
-  content: string;
 }
 
 export interface BriefSection {
-  id: SectionId | string;
+  /** Section key — "politics", "tech", "business", "markets", "sports", "world". */
+  id: string;
   title: string;
   /** Spoken-word script for this section. */
   script: string;

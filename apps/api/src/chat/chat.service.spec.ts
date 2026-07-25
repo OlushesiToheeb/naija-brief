@@ -3,9 +3,9 @@ import { ChatService } from "./chat.service";
 import { OpenRouterService } from "../llm/openrouter.service";
 import { BriefStore } from "../brief/brief-store.service";
 import { ArticleService } from "../news/article.service";
-import type { Brief } from "@naija-brief/shared";
+import type { StoredBrief } from "../brief/stored";
 
-function briefWithStory(): Brief {
+function briefWithStory(): StoredBrief {
   return {
     date: "2026-07-22",
     dateLabel: "label",

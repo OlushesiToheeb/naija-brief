@@ -16,7 +16,7 @@ export function SectionBlock({
   index: number;
   date: string;
   jumpSec: number | null;
-  onJump: (sec: number) => void;
+  onJump: () => void;
 }) {
   return (
     <section className="mb-10 scroll-mt-6">
@@ -31,7 +31,7 @@ export function SectionBlock({
         {jumpSec !== null && (
           <button
             className="inline-flex flex-none items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-taupe transition hover:border-coral hover:text-coral"
-            onClick={() => onJump(jumpSec)}
+            onClick={onJump}
           >
             <PlayIcon className="h-2.5 w-2.5" />
             {fmtTime(jumpSec)}

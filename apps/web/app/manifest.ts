@@ -9,8 +9,10 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#f7f1e3",
-    theme_color: "#0c3b2a",
+    // Must track the poster palette: --color-bone (the page background) and
+    // --color-bottle, which app/layout.tsx also declares as the theme colour.
+    background_color: "#faf5ea",
+    theme_color: "#0c5c3e",
     categories: ["news", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },

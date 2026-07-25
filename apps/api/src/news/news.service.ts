@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import Parser from "rss-parser";
+import { decodeEntities } from "./html";
 import {
   MAX_ITEMS_PER_SECTION,
   MAX_STORY_AGE_HOURS,
@@ -25,21 +26,6 @@ export interface FetchResult {
   failures: { source: string; error: string }[];
 }
 
-const ENTITIES: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&#8217;": "’",
-  "&#8216;": "‘",
-  "&#8220;": "“",
-  "&#8221;": "”",
-  "&#8211;": "–",
-  "&#8212;": "—",
-  "&nbsp;": " ",
-};
-
 @Injectable()
 export class NewsService {
   private readonly logger = new Logger(NewsService.name);
@@ -54,14 +40,11 @@ export class NewsService {
   });
 
   private stripHtml(html = ""): string {
-    let text = html
+    const text = html
       .replace(/<script[\s\S]*?<\/script>/gi, " ")
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
       .replace(/<[^>]+>/g, " ");
-    for (const [entity, ch] of Object.entries(ENTITIES)) {
-      text = text.split(entity).join(ch);
-    }
-    return text.replace(/&#\d+;|&\w+;/g, " ").replace(/\s+/g, " ").trim();
+    return decodeEntities(text).replace(/\s+/g, " ").trim();
   }
 
   private normalizeTitle(t = ""): string {

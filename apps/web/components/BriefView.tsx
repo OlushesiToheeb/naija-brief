@@ -23,7 +23,7 @@ export function BriefView({
   onRegenerate: () => void;
 }) {
   const player = useAudioPlayer(brief);
-  const { pause, seekTo, play } = player;
+  const { pause, play } = player;
 
   // The live "interrupt and ask" panel — freezes the segment that was playing.
   const [asking, setAsking] = useState<string | null>(null);
@@ -40,12 +40,10 @@ export function BriefView({
   useEffect(() => () => pause(), [pause]);
 
   const hasAudio = Boolean(brief.audio) && !player.unavailable;
+  // Only for the button's timestamp label — the jump itself goes through the
+  // player's own seekToMarker.
   const markerFor = (id: string) =>
     brief.audio?.markers.find((m) => m.id === id)?.startSec ?? null;
-  const jumpAndPlay = (sec: number) => {
-    seekTo(sec);
-    play();
-  };
 
   const notes: string[] = [];
   if (brief.sourcesFailed.length) {
@@ -102,7 +100,7 @@ export function BriefView({
             index={i}
             date={brief.date}
             jumpSec={hasAudio ? markerFor(section.id) : null}
-            onJump={jumpAndPlay}
+            onJump={() => player.seekToMarker(section.id)}
           />
         ))}
       </div>

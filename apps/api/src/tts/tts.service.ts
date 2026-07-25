@@ -112,8 +112,15 @@ export class TtsService {
     let sampleRate = 24000;
     let totalSamples = 0;
 
-    const gap = (seconds: number) =>
-      new Float32Array(Math.round(sampleRate * seconds));
+    // totalSamples must always equal the sum of the pieces' lengths: encodeWav
+    // allocates from it, and every marker's startSec is derived from it. Push
+    // through here so the counter can't drift from the array.
+    const push = (samples: Float32Array) => {
+      pieces.push(samples);
+      totalSamples += samples.length;
+    };
+    const pause = (seconds: number) =>
+      push(new Float32Array(Math.round(sampleRate * seconds)));
 
     const spoken = segments.filter((s) => s.text && s.text.trim());
     for (let s = 0; s < spoken.length; s++) {
@@ -130,21 +137,12 @@ export class TtsService {
         for (const chunk of this.chunkParagraph(paragraphs[p])) {
           const audio = await tts.generate(chunk, { voice: this.voice });
           sampleRate = audio.sampling_rate;
-          pieces.push(audio.audio);
-          totalSamples += audio.audio.length;
+          push(audio.audio);
         }
-        if (p < paragraphs.length - 1) {
-          const pause = gap(0.35);
-          pieces.push(pause);
-          totalSamples += pause.length;
-        }
+        if (p < paragraphs.length - 1) pause(0.35);
       }
 
-      if (s < spoken.length - 1) {
-        const pause = gap(0.6);
-        pieces.push(pause);
-        totalSamples += pause.length;
-      }
+      if (s < spoken.length - 1) pause(0.6);
     }
 
     const wav = this.encodeWav(pieces, totalSamples, sampleRate);

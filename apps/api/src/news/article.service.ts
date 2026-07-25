@@ -1,22 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-
-// Kept in sync with news.service.ts's decoding table on purpose: this service
-// is deliberately self-contained so it can fetch a full article without pulling
-// in (or perturbing) the RSS ingestion path.
-const ENTITIES: Record<string, string> = {
-  "&amp;": "&",
-  "&lt;": "<",
-  "&gt;": ">",
-  "&quot;": '"',
-  "&#39;": "'",
-  "&#8217;": "’",
-  "&#8216;": "‘",
-  "&#8220;": "“",
-  "&#8221;": "”",
-  "&#8211;": "–",
-  "&#8212;": "—",
-  "&nbsp;": " ",
-};
+import { decodeEntities } from "./html";
 
 /** Non-content structural blocks we drop before pulling paragraph text. */
 const BLOCK_TAGS = ["script", "style", "noscript", "nav", "header", "footer", "aside"];
@@ -26,29 +9,63 @@ const MAX_BODY_BYTES = 600_000; // ~600KB cap on the raw HTML we read.
 const MAX_TEXT_CHARS = 8_000; // Cap on the clean text we hand to the LLM.
 const MIN_TEXT_CHARS = 200; // Below this the extraction is treated as a miss.
 
+// A "tell me more" conversation asks several questions about ONE story, and
+// every turn re-grounds in the same article — so without this the same page is
+// downloaded and re-parsed on each turn, adding its timeout to every reply.
+const CACHE_TTL_MS = 10 * 60_000;
+const MISS_TTL_MS = 30_000; // Retry sooner after a failure — it's often transient.
+const CACHE_MAX_ENTRIES = 50;
+
 @Injectable()
 export class ArticleService {
   private readonly logger = new Logger(ArticleService.name);
 
-  private decodeEntities(text: string): string {
-    let out = text;
-    for (const [entity, ch] of Object.entries(ENTITIES)) {
-      out = out.split(entity).join(ch);
-    }
-    return out.replace(/&#\d+;|&\w+;/g, " ");
-  }
+  // Bounded so a long-running server can't accumulate articles. Entries hold
+  // the already-truncated text, never the raw HTML body.
+  private readonly cache = new Map<
+    string,
+    { text: string | null; expires: number }
+  >();
 
   private stripHtml(html = ""): string {
     const text = html.replace(/<[^>]+>/g, " ");
-    return this.decodeEntities(text).replace(/\s+/g, " ").trim();
+    return decodeEntities(text).replace(/\s+/g, " ").trim();
   }
 
   /**
    * Fetches a web article and returns its main body text, or null. Never throws:
    * any network, protocol, content-type, or parsing problem yields null so the
    * caller can quietly fall back to the RSS summary.
+   *
+   * Results are memoized briefly (see CACHE_TTL_MS) because callers re-ask about
+   * the same story across a conversation. A single always-on instance makes an
+   * in-process map the right depth here — no shared cache needed.
    */
   async fetchArticleText(url: string): Promise<string | null> {
+    const now = Date.now();
+    const hit = this.cache.get(url);
+    if (hit && hit.expires > now) return hit.text;
+
+    const text = await this.fetchUncached(url);
+    this.remember(url, text, now);
+    return text;
+  }
+
+  /** Insert, evicting the oldest entry once the cache is full. */
+  private remember(url: string, text: string | null, now: number): void {
+    this.cache.delete(url);
+    if (this.cache.size >= CACHE_MAX_ENTRIES) {
+      // Map iterates in insertion order, so the first key is the oldest.
+      const oldest = this.cache.keys().next().value;
+      if (oldest !== undefined) this.cache.delete(oldest);
+    }
+    this.cache.set(url, {
+      text,
+      expires: now + (text ? CACHE_TTL_MS : MISS_TTL_MS),
+    });
+  }
+
+  private async fetchUncached(url: string): Promise<string | null> {
     try {
       let parsed: URL;
       try {

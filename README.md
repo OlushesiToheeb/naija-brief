@@ -30,7 +30,7 @@ packages/
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22 (see `.node-version` — CI, Render and the Docker image all read it)
 - PostgreSQL running locally (or a `DATABASE_URL`)
 - An OpenRouter API key — <https://openrouter.ai/keys>
 
@@ -178,6 +178,11 @@ The app is built to stay cheap:
 - **Compressed audio.** Briefs are stored and streamed as MP3 (~64 kbps mono),
   roughly 8–12× smaller than raw WAV — far less DB storage and egress. Encoding
   uses a bundled `ffmpeg-static`; if it fails, the app keeps the WAV.
+- **Revalidated, not re-downloaded.** `/api/audio/:date` serves an `ETag` with
+  `must-revalidate`, so a repeat listen costs a small `304` instead of megabytes.
+  The ETag is derived from a `generatedAt` + `octet_length` lookup, so answering
+  a `304` never pulls the blob out of Postgres — and because the server owns
+  freshness, re-voiced audio reaches every client without a cache-busting URL.
 - **No reasoning-token waste.** Summarization/chat run with reasoning disabled
   (`LLM_REASONING_EFFORT=none`) — the work is extractive, so reasoning tokens are
   pure cost and also risk truncating the JSON.

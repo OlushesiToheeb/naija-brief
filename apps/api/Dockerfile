@@ -7,16 +7,23 @@
 # Debian slim (not alpine): the voice stack ships prebuilt binaries that expect
 # glibc, and ffmpeg arrives through the bundled ffmpeg-static package.
 
+ARG NODE_VERSION=22
+
 # ── build ───────────────────────────────────────────────────────────────────
-FROM node:22-slim AS builder
+FROM node:${NODE_VERSION}-slim AS builder
 WORKDIR /app
 
 # Manifests first, so the dependency layer caches independently of source edits.
+# Every workspace manifest is needed for npm to validate the lockfile, even
+# though only the API's dependencies get installed.
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
-RUN npm ci
+# Scoped to the API: apps/web keeps next/react/@next-swc in `dependencies`, and
+# `npm prune --omit=dev` would NOT strip them — that is ~300MB of browser
+# toolchain the server never loads, in every layer and every deploy pull.
+RUN npm ci --workspace apps/api --include-workspace-root
 
 # The shared package is type-only and ships raw TypeScript, so the API build
 # just needs it on disk.
@@ -28,24 +35,26 @@ RUN npm run build --workspace apps/api
 RUN npm prune --omit=dev
 
 # ── run ─────────────────────────────────────────────────────────────────────
-FROM node:22-slim AS runner
+FROM node:${NODE_VERSION}-slim AS runner
 ENV NODE_ENV=production
-# Keep the model cache inside the image so a fresh container can speak
-# immediately — container disks don't survive a redeploy.
-ENV HF_HOME=/app/.cache/huggingface
-ENV TRANSFORMERS_CACHE=/app/.cache/huggingface
 WORKDIR /app
 
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
+
+# Bake the ~90MB Kokoro voice into the image so a cold container can speak
+# immediately — container disks don't survive a redeploy. This sits ABOVE the
+# source COPYs on purpose: it is keyed on node_modules alone, so a code-only
+# deploy reuses the layer instead of re-downloading the model every build.
+# transformers.js caches package-relative (node_modules/@huggingface/
+# transformers/.cache) and reads no env vars, so there is no cache path to set.
+# Best-effort: if the download is unavailable the image still ships and the
+# model is fetched on first use instead — slower first brief, never a failed build.
+RUN node -e "import('kokoro-js').then((m) => m.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'cpu' })).then(() => console.log('kokoro model baked in')).catch((e) => console.warn('kokoro prewarm skipped:', e.message))" || true
+
 COPY --from=builder /app/packages/shared ./packages/shared
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
-
-# Best-effort: bake the ~90MB Kokoro voice into the image. If the download is
-# unavailable at build time the image still ships and the model is fetched on
-# first use instead — slower first brief, but never a failed build.
-RUN node -e "import('kokoro-js').then((m) => m.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', { dtype: 'q8', device: 'cpu' })).then(() => console.log('kokoro model baked in')).catch((e) => console.warn('kokoro prewarm skipped:', e.message))" || true
 
 WORKDIR /app/apps/api
 
@@ -55,4 +64,6 @@ EXPOSE 3001
 # Migrations are idempotent — already-applied ones are skipped — so running them
 # on boot keeps the schema in step with the image without a separate release
 # phase. Run exactly ONE instance: the cron and job queue assume single-flight.
-CMD ["sh", "-c", "npm run migration:run:prod && node dist/main"]
+# `exec` hands PID 1 to node so Render's SIGTERM reaches enableShutdownHooks()
+# and in-flight jobs drain; behind `npm run` the signal would die in the wrapper.
+CMD ["sh", "-c", "npm run migration:run:prod && exec node dist/main"]

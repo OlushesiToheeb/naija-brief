@@ -11,6 +11,7 @@ import {
 import type { Response } from "express";
 import type { Brief } from "@naija-brief/shared";
 import { BriefStore } from "./brief-store.service";
+import { toWire } from "./stored";
 import { todayKey } from "./date.util";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,14 +28,16 @@ export class BriefController {
       throw new BadRequestException("Invalid date. Use YYYY-MM-DD.");
     }
     const key = date || todayKey();
+    // toWire drops each story's full article text — it grounds chat server-side
+    // and is a large share of this payload, but nothing in the app reads it.
     const brief = await this.store.findByDate(key);
-    if (brief) return brief;
+    if (brief) return toWire(brief);
 
     // No brief for the requested day: when the caller didn't pin a date, fall
     // back to the most recent one so the app is never empty-handed.
     if (!date) {
       const latest = await this.store.findLatest();
-      if (latest) return latest;
+      if (latest) return toWire(latest);
     }
     throw new NotFoundException("No brief for this date yet.");
   }
@@ -48,10 +51,28 @@ export class BriefController {
   async getAudio(
     @Param("date") date: string,
     @Headers("range") range: string | undefined,
+    @Headers("if-none-match") ifNoneMatch: string | undefined,
     @Res() res: Response,
   ): Promise<void> {
     const clean = date.replace(/\.\w+$/, "");
     if (!DATE_RE.test(clean)) throw new BadRequestException("Invalid date.");
+
+    // The bytes at this URL are replaced whenever the brief is re-voiced, so
+    // the response has to be revalidated rather than assumed fresh for a day —
+    // a plain max-age lets the browser (and any shared cache, since this is
+    // public) replay yesterday's audio. The ETag makes the repeat cost a small
+    // 304 instead of a re-download, and the version lookup skips the blob, so
+    // revalidating never drags megabytes back out of Postgres.
+    const version = await this.store.findAudioVersion(clean);
+    if (!version) throw new NotFoundException("No audio for this date.");
+    const etag = `"${version}"`;
+    res.setHeader("ETag", etag);
+    res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+    if (ifNoneMatch && ifNoneMatch.split(",").some((t) => t.trim() === etag)) {
+      res.status(304).end();
+      return;
+    }
+
     const audio = await this.store.findAudio(clean);
     if (!audio) throw new NotFoundException("No audio for this date.");
 
@@ -59,7 +80,6 @@ export class BriefController {
     const total = data.length;
     res.setHeader("Content-Type", mime);
     res.setHeader("Accept-Ranges", "bytes");
-    res.setHeader("Cache-Control", "public, max-age=86400");
 
     // Honour byte-range requests (206) — iOS Safari relies on this for media
     // seeking, and it's what Accept-Ranges promises.

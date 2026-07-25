@@ -38,7 +38,7 @@ export function buildDbConnectionOptions(env: EnvSource): DbConnectionOptions {
     env.get("DB_SSL") === "1" ? { rejectUnauthorized: false } : undefined;
 
   const url = env.get("DATABASE_URL");
-  if (url) return { type: "postgres", url, ...(ssl ? { ssl } : {}) };
+  if (url) return { type: "postgres", url, ssl };
 
   return {
     type: "postgres",
@@ -47,6 +47,6 @@ export function buildDbConnectionOptions(env: EnvSource): DbConnectionOptions {
     username: env.get("PGUSER") || process.env.USER,
     password: env.get("PGPASSWORD") || undefined,
     database: env.get("PGDATABASE") || "naija_brief",
-    ...(ssl ? { ssl } : {}),
+    ssl,
   };
 }

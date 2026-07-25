@@ -176,13 +176,7 @@ export class BriefService {
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this.logger.warn(`TTS failed: ${message}`);
-      await this.store.updateAudio(date, {
-        buffer: null,
-        mime: null,
-        durationSec: null,
-        markers: null,
-        error: message,
-      });
+      await this.recordAudioError(date, message);
     }
 
     onProgress("Brief ready");

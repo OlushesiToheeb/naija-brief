@@ -8,7 +8,7 @@ import {
   ValidateNested,
 } from "class-validator";
 import { Type } from "class-transformer";
-import type { ChatMessage } from "@naija-brief/shared";
+import type { ChatMessage, ChatRequest } from "@naija-brief/shared";
 
 export class ChatMessageDto implements ChatMessage {
   @IsIn(["user", "assistant"])
@@ -19,7 +19,7 @@ export class ChatMessageDto implements ChatMessage {
   content!: string;
 }
 
-export class ChatRequestDto {
+export class ChatRequestDto implements ChatRequest {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: "date must be YYYY-MM-DD" })
   date!: string;
 

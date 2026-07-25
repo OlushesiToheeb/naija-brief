@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import type { AudioMarker, Brief } from "@naija-brief/shared";
+import type { AudioMarker } from "@naija-brief/shared";
+import type { StoredBrief } from "./stored";
 import { BriefEntity } from "../entities/brief.entity";
 import { SectionEntity } from "../entities/section.entity";
 import { StoryEntity } from "../entities/story.entity";
@@ -85,12 +86,10 @@ export class BriefStore {
     });
 
     await this.briefs.manager.transaction(async (em) => {
-      const existing = await em.findOne(BriefEntity, {
-        where: { date: input.date },
-        select: { id: true },
-        loadEagerRelations: false,
-      });
-      if (existing) await em.delete(BriefEntity, { id: existing.id });
+      // Delete by date directly — a no-op when the day has no brief yet. The
+      // unique index on (date) is what actually serializes concurrent writers,
+      // and sections/stories go with it via ON DELETE CASCADE.
+      await em.delete(BriefEntity, { date: input.date });
       await em.save(brief);
     });
   }
@@ -125,7 +124,7 @@ export class BriefStore {
     return (res.affected ?? 0) > 0;
   }
 
-  private toDto(entity: BriefEntity): Brief {
+  private toDto(entity: BriefEntity): StoredBrief {
     const sections = [...entity.sections]
       .sort((a, b) => a.position - b.position)
       .map((s) => ({
@@ -166,13 +165,13 @@ export class BriefStore {
     };
   }
 
-  async findByDate(date: string): Promise<Brief | null> {
+  async findByDate(date: string): Promise<StoredBrief | null> {
     const entity = await this.briefs.findOne({ where: { date } });
     return entity ? this.toDto(entity) : null;
   }
 
   /** The most recent brief, or null if none exist. */
-  async findLatest(): Promise<Brief | null> {
+  async findLatest(): Promise<StoredBrief | null> {
     const entity = await this.briefs.findOne({
       where: {},
       order: { date: "DESC" },
@@ -188,6 +187,27 @@ export class BriefStore {
       loadEagerRelations: false,
     });
     return rows.map((r) => r.date);
+  }
+
+  /**
+   * A cheap version token for a date's audio — enough to answer a conditional
+   * request without transferring the blob. `octet_length` is computed in the
+   * database, so this stays a few bytes on the wire even for a 5 MB MP3, which
+   * matters now that Postgres is a TLS hop away rather than on localhost.
+   *
+   * The pair (generatedAt, size) changes whenever the audio is re-voiced:
+   * regeneration always rewrites the brief row before attaching new audio.
+   */
+  async findAudioVersion(date: string): Promise<string | null> {
+    const rows = (await this.briefs.query(
+      `SELECT "generatedAt", octet_length("audioData") AS size
+         FROM briefs
+        WHERE "date" = $1 AND "audioData" IS NOT NULL`,
+      [date],
+    )) as { generatedAt: Date; size: number }[];
+    const row = rows[0];
+    if (!row) return null;
+    return `${new Date(row.generatedAt).getTime()}-${row.size}`;
   }
 
   /** The encoded audio bytes + mime for a date, or null. audioData is select:false. */

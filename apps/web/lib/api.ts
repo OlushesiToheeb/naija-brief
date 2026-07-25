@@ -1,6 +1,8 @@
 import type {
+  AskResponse,
   Brief,
   ChatMessage,
+  ChatResponse,
   GenerationStatus,
 } from "@naija-brief/shared";
 
@@ -30,14 +32,13 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 /**
- * The audio for a date is cached hard (a day) but its CONTENT changes whenever
- * the brief is regenerated. Tagging the URL with the generation timestamp gives
- * each render its own address, so a fresh brief is never masked by the old
- * audio sitting in the browser cache.
+ * A date's audio keeps one stable address. Its CONTENT changes whenever the
+ * brief is re-voiced, and the server says so: it serves an ETag with
+ * `must-revalidate`, so the browser re-checks and picks up new audio on its own
+ * rather than replaying whatever it cached.
  */
-export function audioUrl(date: string, version?: string): string {
-  const base = `${API_BASE}/api/audio/${date}`;
-  return version ? `${base}?v=${encodeURIComponent(version)}` : base;
+export function audioUrl(date: string): string {
+  return `${API_BASE}/api/audio/${date}`;
 }
 
 export async function fetchBrief(date?: string): Promise<Brief> {
@@ -71,7 +72,7 @@ export async function askAboutStory(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ date, storyId, messages }),
   });
-  const data = await json<{ reply: string }>(res);
+  const data = await json<ChatResponse>(res);
   return data.reply;
 }
 
@@ -87,6 +88,6 @@ export async function askSegment(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ date, segmentId, question, messages }),
   });
-  const data = await json<{ reply: string }>(res);
+  const data = await json<AskResponse>(res);
   return data.reply;
 }

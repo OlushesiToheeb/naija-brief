@@ -41,13 +41,18 @@ export function useAudioPlayer(brief: Brief | null): AudioPlayer {
     setCurrentTime(0);
     setIsPlaying(false);
     if (brief?.audio) {
-      audio.src = audioUrl(brief.date, brief.generatedAt);
+      audio.src = audioUrl(brief.date);
       setDuration(brief.audio.durationSec || 0);
     } else {
       audio.removeAttribute("src");
       setDuration(0);
     }
-  }, [brief?.date, brief?.audio, brief?.generatedAt]);
+    // Primitives only: a refetch that returns identical JSON mints a new `audio`
+    // object, and depending on its identity would reassign `audio.src`
+    // mid-playback — aborting the download and resetting to 0. Presence is all
+    // this effect actually reads, and false → true still fires when the voice
+    // job attaches audio to an already-loaded brief.
+  }, [brief?.date, Boolean(brief?.audio), brief?.audio?.durationSec]);
 
   // Wire element events to React state (once).
   useEffect(() => {
