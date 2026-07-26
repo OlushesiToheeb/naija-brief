@@ -20,4 +20,11 @@ next-env.d.ts
 .DS_Store
 *.log
 .idea/
-.claude/
+
+# Claude Code: share the project's own config (agents, skills, launch config),
+# keep per-machine state and locally-installed skills out.
+.claude/*
+!.claude/agents/
+!.claude/skills/
+!.claude/launch.json
+.claude/skills/impeccable/
