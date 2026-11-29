@@ -22,6 +22,11 @@ jobs:
   brief:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # onnxruntime-node (the voice model's engine) tries to download a CUDA GPU
+      # build on every Linux install. That download 404s and fails `npm ci`.
+      # The brief is recorded on CPU, so skip it.
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

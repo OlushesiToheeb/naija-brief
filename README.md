@@ -63,7 +63,10 @@ npm run brief
 2. In the project's Storage tab, create a Blob store with public access and
    connect it. Vercel then sets `BLOB_READ_WRITE_TOKEN` for the app.
 3. Add `OPENROUTER_API_KEY` to the project's environment variables.
-4. Add a rate limit on `/api/ask` in the project's firewall settings. It is the
+4. Add `ONNXRUNTIME_NODE_INSTALL_CUDA` with the value `skip`. Without it the
+   install step fails: the voice library tries to download a GPU build that no
+   longer exists. The workflows in `.github/` already set it.
+5. Add a rate limit on `/api/ask` in the project's firewall settings. It is the
    only endpoint that costs money per call.
 
 **The morning script, on GitHub Actions**

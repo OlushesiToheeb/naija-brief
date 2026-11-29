@@ -64,6 +64,10 @@ old one.
   limit of its own. Set one in Vercel's firewall before sharing the link.
 - **The HTML entity decoder's passes are ordered on purpose** (`lib/html.ts`).
   `&amp;` is decoded first so double-encoded `&amp;lt;` resolves to `<`.
+- **Linux installs need `ONNXRUNTIME_NODE_INSTALL_CUDA=skip`.** The voice
+  library's installer otherwise tries to download a GPU build that 404s, and
+  `npm ci` fails. Both workflows set it; Vercel needs it as an environment
+  variable.
 - **Heavy packages belong to the script only.** `kokoro-js`, `ffmpeg-static`
   and `rss-parser` must never be imported from `app/`, `components/` or a
   `lib/` file the app uses, or they end up in the deployed function.
