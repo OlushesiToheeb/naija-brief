@@ -30,24 +30,30 @@ async function writeBrief(date: string): Promise<StoredBrief> {
 
   log(`Summarizing ${total} stories across ${fetched.length} sections`);
   const sectionsFailed: { section: string; error: string }[] = [];
-  const summarized: StoredSection[] = await Promise.all(
-    fetched.map(async (section) => {
-      try {
-        return await summarizeSection(section);
-      } catch (err) {
-        // One section failing shouldn't sink the others.
-        const error = err instanceof Error ? err.message : String(err);
-        log(`section "${section.id}" failed: ${error}`);
-        sectionsFailed.push({ section: section.title, error });
-        return { id: section.id, title: section.title, script: "", stories: [] };
-      }
-    }),
-  );
-
-  const sections = summarized.filter((s) => s.stories.length || s.script);
-  if (sections.length === 0) {
-    throw new Error("Every section failed to summarize. Check the OpenRouter key and model.");
+  const summarized: StoredSection[] = [];
+  // One at a time. OpenRouter reserves credit for every request in flight, so
+  // six at once can be refused on a low balance even when each would fit.
+  for (const section of fetched) {
+    try {
+      summarized.push(await summarizeSection(section));
+    } catch (err) {
+      // One section failing shouldn't sink the others.
+      const error = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+      log(`section "${section.id}" failed: ${error}`);
+      sectionsFailed.push({ section: section.title, error });
+    }
   }
+
+  // A brief missing most of its sections is not worth publishing or recording.
+  // Stop before saving, so the next run starts again instead of finding
+  // "today's brief" already done.
+  if (sectionsFailed.length > fetched.length / 2) {
+    throw new Error(
+      `${sectionsFailed.length} of ${fetched.length} sections failed, so nothing was saved. First error: ${sectionsFailed[0].error}`,
+    );
+  }
+  const sections = summarized.filter((s) => s.stories.length || s.script);
+  if (sections.length === 0) throw new Error("No section had any news to report.");
 
   log("Writing the intro and sign-off");
   const { intro, outro } = await writeIntroOutro(dateLabel, sections).catch((err) => {
@@ -117,12 +123,10 @@ try {
   // No .env file — fine.
 }
 
-// Exit explicitly: a feed that timed out can leave its socket open, and that
-// alone would keep the finished script running until the CI job is killed.
-main().then(
-  () => process.exit(0),
-  (err) => {
-    console.error(`[brief] FAILED: ${err instanceof Error ? err.message : err}`);
-    process.exit(1);
-  },
-);
+// Never call process.exit() here. Once the voice model has run, a forced exit
+// crashes its native threads ("mutex lock failed", status 134) and fails the
+// job after the work is done. Set the exit code and let the script end.
+main().catch((err) => {
+  console.error(`[brief] FAILED: ${err instanceof Error ? err.message : err}`);
+  process.exitCode = 1;
+});

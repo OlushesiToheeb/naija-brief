@@ -58,8 +58,13 @@ old one.
 
 ## Things that will bite
 
-- **The script must call `process.exit()`.** A feed that timed out can leave a
-  socket open, which keeps a finished script running until CI kills it.
+- **The script must never call `process.exit()`.** After the voice model has
+  run, a forced exit crashes its native threads (status 134) and fails the job
+  with the work already done. Set `process.exitCode` and let it end.
+- **Fetch feeds with `fetch`, not the parser's own downloader.** On a timeout
+  that one leaves a socket open, and the finished script then never exits.
+- **Call the model one request at a time in the script.** OpenRouter reserves
+  credit per request in flight; six at once get refused on a low balance.
 - **`/api/ask` is the only endpoint that spends money** and it has no rate
   limit of its own. Set one in Vercel's firewall before sharing the link.
 - **The HTML entity decoder's passes are ordered on purpose** (`lib/html.ts`).
