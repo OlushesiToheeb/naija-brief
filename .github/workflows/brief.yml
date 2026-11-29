@@ -1,0 +1,35 @@
+name: Morning brief
+
+# The whole backend: fetch the feeds, write the brief, record it, upload it.
+# 05:00 UTC is 06:00 in Lagos all year (Nigeria has no daylight saving).
+#
+# If the recording step fails, re-run the job: the script finds today's saved
+# text and only records, so a retry never pays for the model twice.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rewrite today's brief from scratch
+        type: boolean
+        default: false
+
+# Never two at once: they would write the same day's files.
+concurrency: morning-brief
+
+jobs:
+  brief:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run brief -- ${{ inputs.force && '--force' || '' }}
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}

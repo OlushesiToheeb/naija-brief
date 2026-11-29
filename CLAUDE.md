@@ -1,123 +1,75 @@
 # Naija Brief
 
-A Nigeria-first daily audio news briefing. A cron job fetches ~20 RSS feeds each
-morning, an LLM writes a spoken script, a local neural TTS voices it, and a
-Next.js PWA plays it back — with the ability to interrupt and ask questions.
+A Nigeria-first daily audio news briefing. Each morning a script fetches about
+20 news feeds, a language model writes a spoken script, a voice model records
+it, and a Next.js page plays it back. Listeners can stop the audio and ask
+questions about any story.
 
 ```
-apps/api/       NestJS 11 + TypeORM + PostgreSQL — ingestion, LLM, TTS, jobs, cron
-apps/web/       Next.js 16 App Router PWA — player, per-story chat, voice interrupt
-packages/shared/ type-only DTOs (the client contract; erased at compile time)
+app/         the page and one route, POST /api/ask
+components/  the player, story list, chat and voice-ask panels
+lib/         code the app and the script share: storage, model client, chat
+pipeline/    the morning script: feeds → script → recording → save
 ```
 
-Deployed as a **single** Render container (Docker) against Supabase Postgres.
+There is no database and no background worker. The script writes one JSON file
+and one MP3 per day; the app reads them. See @AGENTS.md before touching Next.js
+code: this is Next.js 16 and its conventions differ from older versions.
 
 ## Running it
 
 ```bash
-npm run dev        # API on :3001, web on :3000
+npm run dev                             # the app on :3000
+MOCK_LLM=1 SKIP_TTS=1 npm run brief     # make a brief in seconds, no key needed
+npm run brief                           # the real thing: model + recording
+npm run brief -- --force                # rewrite today's brief from scratch
 ```
 
-Two flags make iteration bearable — the real pipeline takes minutes and costs money:
+- **`MOCK_LLM=1`** builds the brief from raw headlines. No key, no model calls.
+- **`SKIP_TTS=1`** skips the recording, which takes several minutes. The first
+  real recording also downloads the voice model (about 90 MB).
 
-- **`MOCK_LLM=1`** — build the brief from raw headlines, no OpenRouter key needed.
-- **`SKIP_TTS=1`** — skip voicing entirely. Use this for anything not about audio;
-  a full voicing is several minutes of blocked event loop (see below).
+Locally, briefs land in `public/data/` (git-ignored) and the dev server serves
+them. In production they go to Vercel Blob, chosen by `BLOB_READ_WRITE_TOKEN`
+being set. `lib/store.ts` is the only file that knows either layout.
 
-Tests need a Postgres to exist, and the e2e suite needs the schema:
+Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. The
+`/verify` skill runs all four plus a mock run of the script.
 
-```bash
-npm test                              # 72 API (jest) + 5 web (vitest)
-npm run test:e2e                      # 7 API e2e — needs PGDATABASE + migrations
-npm run migration:run -w apps/api     # build the schema
-```
+## Rules that matter
 
-There is a `/verify` skill that runs the whole CI pipeline against a throwaway
-database and cleans up after itself. Prefer it over doing this by hand.
+**All feed text goes through `fence()`** (`lib/fence.ts`). Every prompt wraps
+untrusted article text in `<<<ARTICLE n>>>` / `<<<STORY>>>` / `<<<BRIEFING>>>`
+markers and tells the model to treat it as data. That only holds if the text
+can't forge a marker. A prompt that interpolates feed text without `fence()`
+opens a prompt-injection hole. The `prompt-safety` agent checks this.
 
-## Hard invariants
+**Save the text before recording.** `pipeline/run.ts` saves the brief, then
+records, then saves again with the audio. A re-run finds today's text and only
+records, so a failed recording never pays for the model twice. Keep that order.
 
-Break these and things fail quietly, in production, hours later.
+**Article text stays on the server.** Each story's full text grounds the chat
+but the page never reads it. `toWire()` in `lib/types.ts` builds what the
+browser gets from an allow-list of fields.
 
-**One instance. Only ever one.** `render.yaml` pins `numInstances: 1`. The job
-queue's single-flight is an in-memory flag and the 6am cron is in-process — a
-second instance means duplicate briefs and double LLM spend. If you ever need
-two, the queue needs `FOR UPDATE SKIP LOCKED` first (noted in `jobs.service.ts`).
+**A new recording gets a new file name.** `saveAudio()` puts a timestamp in the
+name. Don't overwrite an MP3 in place: browsers and the CDN would replay the
+old one.
 
-**All feed text goes through `fence()`** (`apps/api/src/common/fence.ts`). Every
-prompt wraps untrusted article text in `<<<ARTICLE n>>>` / `<<<STORY>>>` /
-`<<<BRIEFING>>>` markers and instructs the model to treat it as data. That only
-holds if the text can't forge a marker. Adding a prompt that interpolates feed
-text without `fence()` opens a prompt-injection hole.
+## Things that will bite
 
-**The system prompt prefix must stay byte-stable.** Prompt caching keys on the
-prefix, and the shared editor prompt is sent first on every call. Interpolating
-anything per-call into `EDITOR_SYSTEM` silently ends the caching discount.
-
-**`content` is server-only.** Each story's full article text grounds chat but is
-never sent to the browser — `BriefController` calls `toWire()` to strip it
-(`apps/api/src/brief/stored.ts`). Use `StoredBrief` inside the API and `Brief`
-for anything client-facing. It was ~84% of the payload before this split.
-
-**Audio freshness is the server's job.** `/api/audio/:date` sends an `ETag` with
-`must-revalidate`; the bytes at a URL change whenever a brief is re-voiced.
-Don't reintroduce a `?v=` cache-buster on the client — the server owns this, and
-a client-side bust can't fix shared caches anyway.
-
-**`generate` and `tts` are separate jobs.** The text brief is saved before
-voicing so a TTS failure retries *only* the audio and never re-pays for the LLM.
-Keep that split.
-
-## Gotchas that have already cost time
-
-**Don't run `npm run format` in `apps/api`.** Its `.prettierrc` says
-`singleQuote: true` but every committed file uses double quotes, so prettier
-rewrites the whole codebase and buries your actual diff. Match surrounding style
-by hand. (Fix would be `"singleQuote": false` — not done yet.)
-
-**Voicing hogs the API process.** `kokoro-js` → `@huggingface/transformers` →
-`onnxruntime-node` (the native backend; transformers picks it over the WASM one
-under Node). Voicing a full brief is minutes of near-continuous inference in the
-API process, and the API becomes effectively unresponsive for the duration —
-this is why the web app *polls* for audio rather than waiting on the request,
-and why `SKIP_TTS=1` exists for local work. Offloading it to a worker thread is
-a known, unstarted follow-up. First run also downloads a ~90MB model (baked into
-the Docker image, so only local runs pay it).
-
-**`migration:generate` must run against an EMPTY database.** TypeORM diffs
-entities against whatever DB it connects to. Point it at your synced dev DB and
-you get an empty migration. Create a scratch database first.
-
-**`npm ci --workspace X` does not scope what gets installed.** It scopes what
-gets *linked*; the whole lockfile installs regardless. The Dockerfile removes
-the `apps/web` workspace before `npm prune --omit=dev`, because next/react are
-`dependencies` of the web app and prune would otherwise keep them (~300MB).
-
-**The HTML entity decoder's passes are ordered on purpose**
-(`apps/api/src/news/html.ts`). `&amp;` is substituted before the catch-all, so
-double-encoded `&amp;lt;` resolves to `<`. Collapsing it into one scan changes
-behaviour on real feed data.
-
-**`apps/web` is Next.js 16** — see `apps/web/AGENTS.md`. APIs and conventions
-differ from older versions; check `node_modules/next/dist/docs/` before assuming.
+- **The script must call `process.exit()`.** A feed that timed out can leave a
+  socket open, which keeps a finished script running until CI kills it.
+- **`/api/ask` is the only endpoint that spends money** and it has no rate
+  limit of its own. Set one in Vercel's firewall before sharing the link.
+- **The HTML entity decoder's passes are ordered on purpose** (`lib/html.ts`).
+  `&amp;` is decoded first so double-encoded `&amp;lt;` resolves to `<`.
+- **Heavy packages belong to the script only.** `kokoro-js`, `ffmpeg-static`
+  and `rss-parser` must never be imported from `app/`, `components/` or a
+  `lib/` file the app uses, or they end up in the deployed function.
 
 ## Conventions
 
-- **Double quotes**, trailing commas. Match the file you're in.
-- Comments explain **why**, not what. The density is deliberate — the tricky
-  parts (queue recovery, range requests, fencing, cache headers) carry the
-  reasoning inline. Keep that up rather than stripping it.
-- The API owns its DTO contract via `implements` (`ChatRequestDto implements
-  ChatRequest`) so the shared types are checked, not decorative.
-- **Brief** data access lives in `BriefStore` — controllers and services go
-  through it rather than injecting the repository. (`JobsService` is the one
-  exception: it owns `generation_jobs` and injects that repository directly.)
-
-## Reviewing changes
-
-Two subagents encode the invariants above, in `.claude/agents/`:
-
-- **`prompt-safety`** — for anything touching prompts, LLM calls, or feed text.
-- **`queue-safety`** — for anything touching jobs, the cron, TTS, or shutdown.
-
-Use them when a change lands in those areas; they check things tests don't.
+- Double quotes, trailing commas. Match the file you're in.
+- Comments explain why, not what.
+- Plain functions and modules. No classes, no dependency injection.
