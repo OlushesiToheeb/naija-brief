@@ -1,4 +1,4 @@
-import { askSegment, askStory, NotFoundError } from "../../../lib/chat";
+import { askBrief, askStory, NotFoundError } from "../../../lib/chat";
 import { DATE_RE } from "../../../lib/dates";
 import { loadBrief } from "../../../lib/store";
 import type { AskRequest, AskResponse, ChatMessage } from "../../../lib/types";
@@ -20,8 +20,9 @@ function parse(body: unknown): AskRequest | null {
       m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string",
   );
   if (!valid || b.messages.at(-1)?.role !== "user") return null;
-  // Exactly one target: a story or the segment that is playing.
-  if (isId(b.storyId) === isId(b.segmentId)) return null;
+  // A story id, when given, must look like one. Without it the question is
+  // about the whole brief.
+  if (b.storyId !== undefined && !isId(b.storyId)) return null;
   return b as AskRequest;
 }
 
@@ -38,7 +39,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const reply = ask.storyId
       ? await askStory(brief, ask.storyId, ask.messages)
-      : await askSegment(brief, ask.segmentId as string, ask.messages);
+      : await askBrief(brief, ask.messages);
     return Response.json({ reply } satisfies AskResponse);
   } catch (err) {
     if (err instanceof NotFoundError) return error(err.message, 404);

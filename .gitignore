@@ -12,6 +12,9 @@ next-env.d.ts
 # briefs and recordings written by `npm run brief` in development
 public/data/
 
+# design mockups for review, not part of the app
+public/designs/
+
 .DS_Store
 *.log
 .idea/

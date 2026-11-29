@@ -49,7 +49,7 @@ export interface VoiceAsk {
   stop: () => void;
 }
 
-export function useVoiceAsk(date: string, segmentId: string): VoiceAsk {
+export function useVoiceAsk(date: string, storyId: string | undefined): VoiceAsk {
   const [status, setStatus] = useState<AskStatus>("idle");
   const [transcript, setTranscript] = useState("");
   const [answer, setAnswer] = useState("");
@@ -91,7 +91,7 @@ export function useVoiceAsk(date: string, segmentId: string): VoiceAsk {
       setAnswer("");
       setError("");
       setStatus("thinking");
-      ask({ date, segmentId, messages: [{ role: "user", content: q }] })
+      ask({ date, storyId, messages: [{ role: "user", content: q }] })
         .then((reply) => {
           setAnswer(reply);
           setStatus("answering");
@@ -102,7 +102,7 @@ export function useVoiceAsk(date: string, segmentId: string): VoiceAsk {
           setStatus("error");
         });
     },
-    [date, segmentId, speak],
+    [date, storyId, speak],
   );
 
   const startListening = useCallback(() => {

@@ -42,14 +42,14 @@ describe("toWire", () => {
         {
           id: "tech",
           title: "Tech",
-          script: "s",
           stories: [
-            { id: "tech-1", headline: "h", summary: "s", source: "x", link: "l", publishedAt: null, content: "FULL TEXT" },
+            { id: "tech-1", headline: "h", summary: "s", source: "x", link: "l", publishedAt: null, full: null, spoken: "SPOKEN WORDS", content: "FULL TEXT" },
           ],
         },
       ],
     } as unknown as StoredBrief;
     expect(JSON.stringify(toWire(stored))).not.toContain("FULL TEXT");
+    expect(JSON.stringify(toWire(stored))).not.toContain("SPOKEN WORDS");
     expect(toWire(stored).sections[0].stories[0].headline).toBe("h");
   });
 });

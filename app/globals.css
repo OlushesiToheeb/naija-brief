@@ -1,50 +1,26 @@
 @import "tailwindcss";
 
-/* ── Naija Brief — "Lagos Poster" ─────────────────────────────────────────────
-   Bright, bold, Afro-modern editorial. Warm bone paper, bottle-green as the
-   structural colour, one confident coral accent, danfo-yellow used sparingly.
-   Clean and disciplined — big type, few colours, generous space. */
+/* ── Naija Brief ──────────────────────────────────────────────────────────────
+   One story at a time on a quiet, faintly green field. White is for reading:
+   the full story and the player. Green marks what you can listen to or act on.
+   The system typeface throughout, so it feels like part of the phone. */
 
 @theme {
-  /* Ground */
-  --color-bone: #faf5ea; /* page */
-  --color-paper: #fffdf6; /* raised card */
-  --color-line: #e8e1cf; /* hairline on bone */
+  --color-field: #f3f7f1; /* the home screen */
+  --color-paper: #ffffff; /* reading surfaces, the player */
+  --color-wash: #f2f5f2; /* key points, inputs */
+  --color-line: #dbe5d8; /* rules */
 
-  /* Structure & ink */
-  --color-bottle: #0c5c3e; /* the green — hero, player, structure */
-  --color-bottle-deep: #084a31;
-  --color-ink: #1c1811; /* text (warm near-black) */
-  --color-taupe: #726a58; /* muted text — a chosen warm neutral */
-  --color-cream: #f7f1e2; /* text/ink on green */
-  --color-cream-dim: #b9cabb; /* muted text on green */
+  --color-ink: #14211a; /* text */
+  --color-moss: #58695d; /* secondary text */
+  --color-leaf: #1d7a4c; /* actions, the play button, section names */
+  --color-leaf-deep: #17643e;
 
-  /* Accents */
-  --color-coral: #ee5a3f; /* the one pop — actions, live, links */
-  --color-coral-deep: #d64a30;
-  --color-sun: #f4b301; /* danfo yellow — tiny highlights only */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, "Segoe UI", Roboto, sans-serif;
 
-  /* Type */
-  --font-display: var(--font-clash), "Clash Display", ui-sans-serif, system-ui, sans-serif;
-  --font-body: var(--font-general), "General Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-general), "General Sans", ui-sans-serif, system-ui, sans-serif;
-
-  /* Motion */
-  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-sheet-up: sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-sheet-up: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-pulse-soft: pulse-soft 1.8s ease-in-out infinite;
   --animate-ring: ring 1.8s ease-out infinite;
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 @keyframes sheet-up {
@@ -86,22 +62,21 @@
 
   body {
     min-height: 100dvh;
-    background-color: var(--color-bone);
+    background-color: var(--color-field);
     color: var(--color-ink);
-    font-family: var(--font-body);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: var(--color-coral);
+    background: var(--color-leaf);
     color: #fff;
   }
 
   :focus-visible {
-    outline: 2.5px solid var(--color-bottle);
+    outline: 2.5px solid var(--color-leaf);
     outline-offset: 2px;
-    border-radius: 4px;
   }
 
   [hidden] {

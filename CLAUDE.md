@@ -1,13 +1,16 @@
 # Naija Brief
 
-A Nigeria-first daily audio news briefing. Each morning a script fetches about
-20 news feeds, a language model writes a spoken script, a voice model records
-it, and a Next.js page plays it back. Listeners can stop the audio and ask
-questions about any story.
+A Nigeria-first daily news briefing you can listen to or read. Each morning a
+script fetches about 20 news feeds, a language model picks the day's stories
+and writes each one three ways (a headline and summary for the screen, a short
+script for the voice, and a full story to read in the app), and a voice model
+records them. A Next.js app shows the top five one at a time, reads them aloud,
+and answers questions about any story.
 
 ```
 app/         the page and one route, POST /api/ask
-components/  the player, story list, chat and voice-ask panels
+components/  BriefApp (the cards and all screen state), StoryPage, PlayerBar,
+             StoryChat, VoiceAsk
 lib/         code the app and the script share: storage, model client, chat
 pipeline/    the morning script: feeds → script → recording → save
 ```
@@ -36,6 +39,18 @@ being set. `lib/store.ts` is the only file that knows either layout.
 Checks: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. The
 `/verify` skill runs all four plus a mock run of the script.
 
+## How the app is meant to feel
+
+These are product decisions. Don't undo them in passing.
+
+- **One story at a time.** The home screen shows one of the top five. There is
+  an end ("You're caught up"), and people are meant to reach it.
+- **Nobody has to leave the app.** Every story has a full version written in
+  our own words. The publisher gets a credit and a small link, not a button.
+- **Play is fixed at the bottom**, on every screen, under the thumb.
+- **Press play once and put the phone down.** While the brief plays, the card
+  on screen follows the voice. Taps are for skipping and going back.
+
 ## Rules that matter
 
 **All feed text goes through `fence()`** (`lib/fence.ts`). Every prompt wraps
@@ -44,13 +59,27 @@ markers and tells the model to treat it as data. That only holds if the text
 can't forge a marker. A prompt that interpolates feed text without `fence()`
 opens a prompt-injection hole. The `prompt-safety` agent checks this.
 
+**Never republish a publisher's text.** The full story is written by the model
+in its own words, with at most one short quote. The prompts in
+`pipeline/summarize.ts` say so. Mock mode is the one exception: it uses raw
+feed text and is for local work only.
+
+**Screen text and spoken text are different fields.** `headline`, `summary`
+and `full` use figures ("₦2.5trn"); `spoken` writes numbers out the way they
+are said. Each prompt field is labelled SHOWN ON SCREEN or READ ALOUD.
+
+**The recording order is the brief, then everything else.** Intro, the top
+stories, the sign-off, then every other story (`recordingOrder` in
+`pipeline/run.ts`). There is one marker per segment. The player stops at the
+end of the sign-off in "brief" mode, or at the end of one story in "single"
+mode. Change the order and the app plays the wrong thing.
+
 **Save the text before recording.** `pipeline/run.ts` saves the brief, then
 records, then saves again with the audio. A re-run finds today's text and only
 records, so a failed recording never pays for the model twice. Keep that order.
 
-**Article text stays on the server.** Each story's full text grounds the chat
-but the page never reads it. `toWire()` in `lib/types.ts` builds what the
-browser gets from an allow-list of fields.
+**The spoken script and article text stay on the server.** `toWire()` in
+`lib/types.ts` builds what the browser gets from an allow-list of fields.
 
 **A new recording gets a new file name.** `saveAudio()` puts a timestamp in the
 name. Don't overwrite an MP3 in place: browsers and the CDN would replay the
@@ -82,3 +111,6 @@ old one.
 - Double quotes, trailing commas. Match the file you're in.
 - Comments explain why, not what.
 - Plain functions and modules. No classes, no dependency injection.
+- No `setState` inside an effect body (lint enforces it). Derive the value
+  during render, or set it from an event callback, as `BriefApp` does to make
+  the card follow the voice.

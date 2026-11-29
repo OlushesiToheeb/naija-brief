@@ -1,28 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
-
-// Clash Display — the wordmark, headlines and section titles (self-hosted).
-const display = localFont({
-  variable: "--font-clash",
-  display: "swap",
-  src: [
-    { path: "./fonts/ClashDisplay-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/ClashDisplay-600.woff2", weight: "600", style: "normal" },
-    { path: "./fonts/ClashDisplay-700.woff2", weight: "700", style: "normal" },
-  ],
-});
-
-// General Sans — body, UI and labels.
-const body = localFont({
-  variable: "--font-general",
-  display: "swap",
-  src: [
-    { path: "./fonts/GeneralSans-400.woff2", weight: "400", style: "normal" },
-    { path: "./fonts/GeneralSans-500.woff2", weight: "500", style: "normal" },
-    { path: "./fonts/GeneralSans-600.woff2", weight: "600", style: "normal" },
-  ],
-});
 
 export const metadata: Metadata = {
   title: "Naija Brief — your morning news, read aloud",
@@ -41,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0c5c3e",
+  themeColor: "#f3f7f1",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -51,7 +28,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
+    <html lang="en">
       <body>
         {children}
       </body>

@@ -15,9 +15,9 @@ export function lagosGreeting(now = new Date()): string {
       timeZone: LAGOS,
     }).format(now),
   );
-  if (hour < 12) return "Ẹ káàárọ̀ — good morning";
-  if (hour < 16) return "Ẹ káàsán — good afternoon";
-  return "Ẹ káalẹ́ — good evening";
+  if (hour < 12) return "Ẹ káàárọ̀. Good morning.";
+  if (hour < 16) return "Ẹ káàsán. Good afternoon.";
+  return "Ẹ káalẹ́. Good evening.";
 }
 
 export function lagosDateLine(now = new Date()): string {
@@ -25,9 +25,19 @@ export function lagosDateLine(now = new Date()): string {
     weekday: "long",
     day: "numeric",
     month: "long",
-    year: "numeric",
     timeZone: LAGOS,
   });
+}
+
+/** A length for a label: "48 sec" under a minute, otherwise "4 min". */
+export function fmtLength(sec: number): string {
+  return sec < 60 ? `${Math.max(1, Math.round(sec))} sec` : `${Math.round(sec / 60)} min`;
+}
+
+/** Minutes to read some text at an easy 200 words a minute. */
+export function readMinutes(...texts: string[]): number {
+  const words = texts.join(" ").split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
 }
 
 export function lagosTime(iso: string): string {
