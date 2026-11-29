@@ -1,22 +1,38 @@
 {
   "name": "naija-brief",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Nigeria-first daily audio news briefing — Next.js PWA + NestJS + PostgreSQL",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+  "description": "Nigeria-first daily audio news briefing",
   "scripts": {
-    "dev": "concurrently -n api,web -c green,yellow \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "npm run start:dev --workspace apps/api",
-    "dev:web": "npm run dev --workspace apps/web",
-    "build": "npm run build --workspace apps/api && npm run build --workspace apps/web",
-    "test": "npm run test --workspace apps/api && npm run test --workspace apps/web",
-    "test:e2e": "npm run test:e2e --workspace apps/api"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "brief": "tsx pipeline/run.ts",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.0.0",
+    "ffmpeg-static": "^5.2.0",
+    "kokoro-js": "^1.2.1",
+    "next": "16.2.11",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "rss-parser": "^3.13.0"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0"
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.2.11",
+    "postcss": "^8.4.31",
+    "tailwindcss": "^4.3.3",
+    "tsx": "^4.19.0",
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   },
   "engines": {
     "node": ">=22"

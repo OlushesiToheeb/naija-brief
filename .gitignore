@@ -1,28 +1,23 @@
-# dependencies
 node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
 
 # secrets & local env
 .env
 .env.local
 .env.*.local
 
-# builds
-apps/api/dist/
-apps/web/.next/
-apps/web/out/
-apps/api/coverage/
+# briefs and recordings written by `npm run brief` in development
+public/data/
 
-# generated PWA icons are committed; keep other build artifacts out
-*.tsbuildinfo
-next-env.d.ts
-
-# os / editor / tooling
 .DS_Store
 *.log
 .idea/
+.vercel
 
-# Claude Code: share the project's own config (agents, skills, launch config),
-# keep per-machine state and locally-installed skills out.
+# Claude Code: share the project's own config, keep per-machine state out.
 .claude/*
 !.claude/agents/
 !.claude/skills/

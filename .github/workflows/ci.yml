@@ -1,100 +1,30 @@
 name: CI
 
-# Render auto-deploys on every push to main. This runs the full suite first so a
-# broken commit is caught here rather than in production. To make the deploy
-# actually *wait* for green tests, turn off Auto-Deploy on the Render service,
-# add a RENDER_DEPLOY_HOOK_URL secret, and set the repo variable
-# ENABLE_RENDER_DEPLOY=true — the deploy job below then triggers it.
 on:
   push:
     branches: [main]
   pull_request:
 
-# A newer push makes an in-flight run irrelevant; don't pay for both.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test & build
+  check:
     runs-on: ubuntu-latest
-
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: naija_brief_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     env:
-      PGHOST: localhost
-      PGPORT: "5432"
-      PGUSER: postgres
-      PGPASSWORD: postgres
-      PGDATABASE: naija_brief_test
-      # The e2e suite only exercises the HTTP surface — it never calls the LLM
-      # or the voice engine, so no API key and no model download are needed.
-      SKIP_TTS: "1"
-
+      # onnxruntime-node (the voice model's engine) tries to download a CUDA GPU
+      # build on every Linux install. That download 404s and fails `npm ci`.
+      # The brief is recorded on CPU, so skip it.
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
           cache: npm
-
-      - name: Install
-        run: npm ci
-
-      - name: Build the schema (same migrations production runs)
-        run: npm run migration:run --workspace apps/api
-
-      # The root scripts own which workspaces are covered, so a new workspace
-      # is picked up here automatically instead of needing a matching CI edit.
-      # `build` runs first: it type-checks both apps (nest build is tsc), so a
-      # type error fails before the slower test steps.
-      - name: Build
-        run: npm run build
-
-      - name: Unit tests (API + web)
-        run: npm test
-
-      - name: API end-to-end tests
-        run: npm run test:e2e
-
-      # Production boots from the compiled data-source, not ts-node. Nothing
-      # else exercises that path, so a broken dist/ migration setup would only
-      # ever surface on Render.
-      - name: Migrations from the compiled build (the path prod uses)
-        run: npm run migration:run:prod --workspace apps/api
-
-  deploy:
-    name: Trigger Render deploy
-    needs: test
-    # `secrets` is not available in a job-level `if`, but `vars` is — so the
-    # job SKIPS visibly instead of booting a runner to print "nothing to do".
-    if: >-
-      github.ref == 'refs/heads/main' && github.event_name == 'push' &&
-      vars.ENABLE_RENDER_DEPLOY == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy
-        env:
-          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
-        run: |
-          if [ -z "$HOOK" ]; then
-            echo "ENABLE_RENDER_DEPLOY is set but RENDER_DEPLOY_HOOK_URL is missing."
-            exit 1
-          fi
-          curl -fsS -X POST "$HOOK" > /dev/null
-          echo "Deploy triggered."
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
