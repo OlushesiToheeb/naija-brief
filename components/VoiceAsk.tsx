@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Command } from "../lib/commands";
 import { useVoiceAsk } from "../lib/useVoiceAsk";
 import { MicIcon } from "./icons";
 
@@ -11,15 +12,18 @@ export function VoiceAsk({
   date,
   storyId,
   about,
+  onCommand,
   onClose,
 }: {
   date: string;
   /** The story on screen, or undefined to ask about the whole brief. */
   storyId: string | undefined;
   about: string;
+  /** Called when what was said is an instruction, like "read more on this". */
+  onCommand: (command: Command) => void;
   onClose: () => void;
 }) {
-  const va = useVoiceAsk(date, storyId);
+  const va = useVoiceAsk(date, storyId, onCommand);
   const [typed, setTyped] = useState("");
   const startedRef = useRef(false);
 
@@ -72,7 +76,9 @@ export function VoiceAsk({
         </button>
 
         <div className="min-w-0 flex-1 leading-snug">
-          {va.status === "listening" && <p>{va.transcript || "Listening. Ask your question out loud."}</p>}
+          {va.status === "listening" && (
+            <p>{va.transcript || "Listening. Ask, or say “read more on this”."}</p>
+          )}
           {va.status === "thinking" && (
             <p className="text-moss">{va.transcript ? `“${va.transcript}”` : "Finding the answer…"}</p>
           )}
@@ -80,7 +86,10 @@ export function VoiceAsk({
           {va.status === "error" && <p className="text-moss">{va.error}</p>}
           {va.status === "idle" && (
             <p className="text-moss">
-              {va.sttSupported ? "Tap the microphone and ask, or type below." : "Type your question below."}
+              {va.sttSupported ? "Ask a question, or say:" : "Type a question, or:"}
+              <span className="mt-1 block text-ink">
+                “Read more on this”, “Next”, “Go back to today”
+              </span>
             </p>
           )}
         </div>

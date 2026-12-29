@@ -2,8 +2,6 @@
 
 /** The full story, written in our own words so nobody has to leave the app. */
 export interface FullStory {
-  /** Three short points: the story at a glance. */
-  keyPoints: string[];
   /** "What happened", "Why it matters" and so on. */
   parts: { heading: string; text: string }[];
 }
@@ -13,6 +11,12 @@ export interface BriefStory {
   /** For the screen: figures and symbols, not spelled-out numbers. */
   headline: string;
   summary: string;
+  /**
+   * Three short points: the story at a glance. They come with the summary, in
+   * the same model call, so a card always has them even when the full story
+   * could not be written.
+   */
+  points: string[];
   source: string;
   link: string;
   publishedAt: string | null;
@@ -32,6 +36,9 @@ export interface AudioMarker {
   id: string;
   startSec: number;
 }
+
+/** The marker id of a story's full-length recording. */
+export const fullId = (storyId: string) => `${storyId}:full`;
 
 export interface BriefAudio {
   /** Where the MP3 lives. The file name carries a version, so a re-voiced
@@ -71,6 +78,8 @@ export interface Brief {
 export interface StoredStory extends BriefStory {
   /** Read aloud: numbers written out the way they are said. */
   spoken: string;
+  /** The full story as a script for the voice. Only the top stories have one. */
+  fullSpoken?: string;
   content: string;
 }
 
@@ -90,10 +99,11 @@ export function toWire(brief: StoredBrief): Brief {
       // An allow-list, so a field added to StoredStory later stays server-side
       // until someone chooses to send it.
       stories: section.stories.map(
-        ({ id, headline, summary, source, link, publishedAt, full }) => ({
+        ({ id, headline, summary, points, source, link, publishedAt, full }) => ({
           id,
           headline,
           summary,
+          points,
           source,
           link,
           publishedAt,

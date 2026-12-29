@@ -13,7 +13,7 @@ import { fetchArticleText } from "../lib/article";
 import { formatDateLabel, todayKey } from "../lib/dates";
 import { loadBrief, prune, saveAudio, saveBrief } from "../lib/store";
 import { topStories } from "../lib/top";
-import type { StoredBrief, StoredSection, StoredStory } from "../lib/types";
+import { fullId, type StoredBrief, type StoredSection, type StoredStory } from "../lib/types";
 import { fetchAllSections } from "./news";
 import { summarizeSection, writeFullStory, writeIntroOutro } from "./summarize";
 import { record } from "./tts";
@@ -72,7 +72,11 @@ async function writeBrief(date: string): Promise<StoredBrief> {
       // The feed carries an excerpt. Fetch the article itself when we can.
       const article = await fetchArticleText(story.link);
       if (article && article.length > story.content.length) story.content = article;
-      story.full = await writeFullStory(story);
+      // The top stories also get a script for the voice, so "read more on
+      // this" can be heard and not only read.
+      const { full, spoken } = await writeFullStory(story, { spoken: top.includes(story) });
+      story.full = full;
+      if (spoken) story.fullSpoken = spoken;
       written++;
     } catch (err) {
       log(`full story "${story.id}" failed: ${message(err)}`);
@@ -105,7 +109,8 @@ async function writeBrief(date: string): Promise<StoredBrief> {
 
 /**
  * The order things are recorded in. The brief is the intro, the top stories
- * and the sign-off; every other story follows so it can be played on its own.
+ * and the sign-off. After it come every other story, and then the full-length
+ * versions of the top stories, so any of them can be played on its own.
  */
 export function recordingOrder(brief: StoredBrief): { id: string; text: string }[] {
   const all = brief.sections.flatMap((s) => s.stories);
@@ -117,6 +122,7 @@ export function recordingOrder(brief: StoredBrief): { id: string; text: string }
     ...top.map(say),
     { id: "outro", text: brief.outro },
     ...rest.map(say),
+    ...top.flatMap((s) => (s.fullSpoken ? [{ id: fullId(s.id), text: s.fullSpoken }] : [])),
   ];
 }
 

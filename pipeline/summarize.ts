@@ -26,7 +26,13 @@ function articlesBlock(stories: RawStory[]): string {
 }
 
 interface SectionReply {
-  stories?: { n: number | string; headline?: string; summary?: string; spoken?: string }[];
+  stories?: {
+    n: number | string;
+    headline?: string;
+    summary?: string;
+    points?: string[];
+    spoken?: string;
+  }[];
 }
 
 /** Pick a section's stories and write each one for the screen and the voice. */
@@ -48,6 +54,7 @@ Reply with ONLY a JSON object, no other text:
       "n": <article number>,
       "headline": "SHOWN ON SCREEN. A clear headline of at most 10 words.",
       "summary": "SHOWN ON SCREEN. One or two sentences, at most 35 words, saying what happened.",
+      "points": ["SHOWN ON SCREEN. Exactly three points, each at most 18 words, that add to the summary without repeating it. Lead each with the number, name or fact that matters."],
       "spoken": "READ ALOUD. 40 to 60 words telling this one story on its own, for someone who cannot see the screen."
     }
   ]
@@ -59,7 +66,7 @@ List up to ${MAX_STORIES} stories, most important first. If nothing fits the foc
       { role: "system", content: EDITOR_SYSTEM },
       { role: "user", content: user },
     ],
-    { temperature: 0.3, maxTokens: 1800 },
+    { temperature: 0.3, maxTokens: 2200 },
   );
   const parsed = parseJson<SectionReply>(reply);
 
@@ -74,6 +81,7 @@ List up to ${MAX_STORIES} stories, most important first. If nothing fits the foc
         id: `${section.id}-${entry.n}`,
         headline: (entry.headline || source.title).trim(),
         summary,
+        points: (entry.points || []).map((p) => String(p).trim()).filter(Boolean).slice(0, 3),
         spoken: (entry.spoken || summary || source.title).trim(),
         source: source.source,
         link: source.link,
@@ -91,8 +99,14 @@ List up to ${MAX_STORIES} stories, most important first. If nothing fits the foc
  * Write the full story for the app, from the article text, in our own words.
  * This is what lets a reader get the detail without leaving for the publisher.
  */
-export async function writeFullStory(story: StoredStory): Promise<FullStory> {
-  if (mockMode()) return mockFullStory(story);
+export async function writeFullStory(
+  story: StoredStory,
+  { spoken }: { spoken: boolean },
+): Promise<{ full: FullStory; spoken: string | null }> {
+  if (mockMode()) {
+    const full = mockFullStory(story);
+    return { full, spoken: spoken ? full.parts.map((p) => p.text).join(" ").slice(0, 900) : null };
+  }
 
   const user = `Write the full version of one story for readers of the app.
 
@@ -103,14 +117,18 @@ Title: ${fence(story.headline)}
 ${fence(story.content.slice(0, 6000))}
 <<<END ARTICLE 1>>>
 
-Everything you write here is SHOWN ON SCREEN. Reply with ONLY a JSON object, no other text:
+Reply with ONLY a JSON object, no other text:
 {
-  "keyPoints": ["Exactly three points, each at most 22 words. Lead each with the number, name or fact that matters most."],
   "parts": [
-    { "heading": "What happened", "text": "50 to 90 words." },
-    { "heading": "Why it matters", "text": "40 to 70 words, only if the article supports it." },
-    { "heading": "What happens next", "text": "30 to 60 words, only if the article says." }
-  ]
+    { "heading": "What happened", "text": "SHOWN ON SCREEN. 50 to 90 words." },
+    { "heading": "Why it matters", "text": "SHOWN ON SCREEN. 40 to 70 words, only if the article supports it." },
+    { "heading": "What happens next", "text": "SHOWN ON SCREEN. 30 to 60 words, only if the article says." }
+  ]${
+    spoken
+      ? `,
+  "spoken": "READ ALOUD. The same full story told as one flowing script of 130 to 190 words, for someone who cannot see the screen. No headings."`
+      : ""
+  }
 }
 Leave out any part the article does not support rather than guessing. You may use one short direct quote of at most 15 words, in quotation marks, with the speaker named.`;
 
@@ -119,15 +137,16 @@ Leave out any part the article does not support rather than guessing. You may us
       { role: "system", content: EDITOR_SYSTEM },
       { role: "user", content: user },
     ],
-    { temperature: 0.3, maxTokens: 900 },
+    // Kept tight: OpenRouter holds credit for the whole allowance, so a
+    // generous one gets refused on a low balance.
+    { temperature: 0.3, maxTokens: spoken ? 1000 : 600 },
   );
-  const parsed = parseJson<Partial<FullStory>>(reply);
-  const keyPoints = (parsed.keyPoints || []).map((p) => String(p).trim()).filter(Boolean).slice(0, 3);
+  const parsed = parseJson<Partial<FullStory> & { spoken?: string }>(reply);
   const parts = (parsed.parts || [])
     .map((p) => ({ heading: String(p?.heading || "").trim(), text: String(p?.text || "").trim() }))
     .filter((p) => p.heading && p.text);
-  if (!keyPoints.length || !parts.length) throw new Error("The model returned an empty full story.");
-  return { keyPoints, parts };
+  if (!parts.length) throw new Error("The model returned an empty full story.");
+  return { full: { parts }, spoken: (spoken && parsed.spoken?.trim()) || null };
 }
 
 export async function writeIntroOutro(
@@ -173,11 +192,13 @@ function mockSection(section: FetchedSection): StoredSection {
     id: section.id,
     title: section.title,
     stories: section.stories.slice(0, 4).map((s, i) => {
-      const lead = sentences(s.content).slice(0, 2).join(" ") || s.title;
+      const all = sentences(s.content);
+      const lead = all.slice(0, 2).join(" ") || s.title;
       return {
         id: `${section.id}-${i + 1}`,
         headline: s.title,
         summary: lead.slice(0, 200),
+        points: all.slice(2, 5).map((p) => p.slice(0, 130)),
         spoken: `${s.title.replace(/\.+$/, "")}. ${lead}`.slice(0, 320),
         source: s.source,
         link: s.link,
@@ -192,7 +213,6 @@ function mockSection(section: FetchedSection): StoredSection {
 function mockFullStory(story: StoredStory): FullStory {
   const all = sentences(story.content);
   return {
-    keyPoints: (all.length ? all : [story.summary]).slice(0, 3).map((s) => s.slice(0, 140)),
     parts: [
       { heading: "What happened", text: all.slice(0, 4).join(" ") || story.summary },
       ...(all.length > 4 ? [{ heading: "More detail", text: all.slice(4, 8).join(" ") }] : []),

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { todayKey } from "../lib/dates";
 import { fmtLength, fmtTime, lagosTime } from "../lib/format";
-import type { Brief, BriefStory } from "../lib/types";
+import type { Command } from "../lib/commands";
+import { fullId, type Brief, type BriefStory } from "../lib/types";
 import { useAudioPlayer, type StopEvent } from "../lib/useAudioPlayer";
 import { PlayerBar } from "./PlayerBar";
 import { StoryPage } from "./StoryPage";
@@ -44,15 +45,15 @@ export function BriefApp({ brief }: { brief: Brief }) {
     [top, count],
   );
 
-  // When the brief stops, leave the screen where the voice was. When it
-  // finishes, move on to "caught up".
-  const onStop = useCallback(
-    (e: StopEvent) => {
-      if (e.mode === "brief") setIndex(e.finished ? count : cardFor(e.id));
-    },
-    [count, cardFor],
-  );
+  // What happens when the voice stops is decided further down, once the
+  // player exists; the player just needs something stable to call.
+  const stopHandler = useRef<(e: StopEvent) => void>(() => {});
+  const onStop = useCallback((e: StopEvent) => stopHandler.current(e), []);
   const player = useAudioPlayer(brief.audio, onStop);
+
+  // The card the brief should carry on from after "read more": the story after
+  // the one the listener went into. null when they were only reading.
+  const returnTo = useRef<number | null>(null);
   const hasAudio = Boolean(brief.audio) && !player.unavailable;
 
   // While the brief plays, the screen follows the voice: put the phone down
@@ -78,6 +79,12 @@ export function BriefApp({ brief }: { brief: Brief }) {
     setScreen(next);
   };
   useEffect(() => {
+    // A reload keeps the old history entry, and with it whatever story was
+    // open. The app starts on the cards, so make the entry say so; otherwise
+    // "back" would later reopen that story instead of closing one.
+    // Spread the existing state: Next.js keeps its own keys there and reloads
+    // the page on "back" if they go missing.
+    history.replaceState({ ...history.state, browsing: false, story: null } satisfies Screen, "");
     const onPop = (e: PopStateEvent) =>
       setScreen((e.state as Screen | null) ?? { browsing: false, story: null });
     window.addEventListener("popstate", onPop);
@@ -85,22 +92,72 @@ export function BriefApp({ brief }: { brief: Brief }) {
   }, []);
 
   // ── The play button ──────────────────────────────────────────────────────
+  /**
+   * Paused part-way through a segment: pressing play must carry on from the
+   * same word, never start over. True only while there is something left to
+   * hear in that segment.
+   */
+  const pausedMidway = (mode: "brief" | "single") => {
+    if (player.isPlaying || !player.started || player.mode !== mode) return false;
+    const segment = player.span(player.currentId ?? "");
+    return Boolean(segment) && player.currentTime < segment!.end - 0.3;
+  };
+
   const toggleBrief = () => {
     if (player.isPlaying) return player.pause();
     if (caughtUp) return player.playFrom("intro", "brief");
-    // Paused part-way through this card: carry on from the same word.
-    const pausedHere =
-      player.started && player.mode === "brief" && cardFor(player.currentId) === shown;
-    if (pausedHere && player.currentTime < player.briefEnd - 0.5) return player.resume();
+    // Paused on this card: carry on from the same word.
+    if (pausedMidway("brief") && cardFor(player.currentId) === shown) return player.resume();
     player.playFrom(!player.started && shown === 0 ? "intro" : top[shown].story.id, "brief");
   };
 
-  const openSpan = open ? player.span(open.story.id) : undefined;
-  const playingOpen = Boolean(open) && player.isPlaying && player.currentId === open?.story.id;
+  // ── Read more, and back to today ────────────────────────────────────────
+  // The top stories have a full-length recording; the others have the short one.
+  const voiceFor = (id: string) => (player.span(fullId(id)) ? fullId(id) : id);
+
+  /** Open a story. With `listen`, read it aloud and remember where to return. */
+  const readMore = (item: Item, opts: { listen: boolean; card: number | null }) => {
+    returnTo.current = opts.listen && opts.card !== null ? opts.card + 1 : null;
+    if (screen.story !== item.story.id) show({ browsing: screen.browsing, story: item.story.id });
+    if (opts.listen && hasAudio) player.playFrom(voiceFor(item.story.id), "single");
+  };
+
+  /** Close the story. If the listener came from the brief, carry on with the next story. */
+  const backToToday = () => {
+    const next = returnTo.current;
+    returnTo.current = null;
+    if (screen.story) history.back();
+    if (next === null) return player.pause();
+    setIndex(Math.min(next, count));
+    player.playFrom(next < count ? top[next].story.id : "outro", "brief");
+  };
+
+  useEffect(() => {
+    stopHandler.current = (e) => {
+      // The brief stopped: leave the screen where the voice was, or move on to
+      // "caught up" when it has finished.
+      if (e.mode === "brief") return setIndex(e.finished ? count : cardFor(e.id));
+      // A full story finished and the listener came from the brief: go back
+      // and carry on, with no tap needed.
+      if (e.finished && returnTo.current !== null) backToToday();
+    };
+  });
+
+  const openSpan = open ? player.span(voiceFor(open.story.id)) : undefined;
+  const playingOpen =
+    Boolean(open) &&
+    player.isPlaying &&
+    (player.currentId === open?.story.id || player.currentId === fullId(open?.story.id ?? ""));
+  const pausedInOpen =
+    Boolean(open) &&
+    pausedMidway("single") &&
+    [open!.story.id, fullId(open!.story.id)].includes(player.currentId ?? "");
   const toggleStory = () => {
     if (!open) return;
-    if (playingOpen) player.pause();
-    else player.playFrom(open.story.id, "single");
+    if (playingOpen) return player.pause();
+    // Paused in this story: carry on from the same word.
+    if (pausedInOpen) return player.resume();
+    player.playFrom(voiceFor(open.story.id), "single");
   };
 
   const startAsking = () => {
@@ -112,6 +169,35 @@ export function BriefApp({ brief }: { brief: Brief }) {
     setAsking(null);
   };
   const askAbout = open ?? (caughtUp ? undefined : top[shown]);
+
+  /** "Read more on this", "go back to today", "next": steering by voice or text. */
+  const runCommand = (command: Command) => {
+    const wasPlaying = asking?.resume ?? false;
+    setAsking(null);
+    const jump = (to: number) => {
+      const next = Math.max(0, Math.min(to, count - 1));
+      setIndex(next);
+      if (wasPlaying) player.playFrom(top[next].story.id, "brief");
+    };
+    switch (command) {
+      case "more":
+        if (open) return player.playFrom(voiceFor(open.story.id), "single");
+        if (askAbout) readMore(askAbout, { listen: true, card: shown });
+        return;
+      case "back":
+        if (open) return backToToday();
+        if (!caughtUp) toggleBrief();
+        return;
+      case "next":
+        return open ? backToToday() : jump(shown + 1);
+      case "previous":
+        return open ? history.back() : jump(shown - 1);
+      case "play":
+        return open ? toggleStory() : toggleBrief();
+      case "pause":
+        return; // opening the panel already paused it
+    }
+  };
 
   // ── Keys, taps and swipes ────────────────────────────────────────────────
   const onCards = !open && !screen.browsing && !caughtUp;
@@ -181,13 +267,20 @@ export function BriefApp({ brief }: { brief: Brief }) {
       }
     : open
       ? {
-          title: playingOpen ? "Playing this story" : "Listen to this story",
+          title: playingOpen
+            ? "Reading this story"
+            : pausedInOpen
+              ? "Keep listening"
+              : open && player.span(fullId(open.story.id))
+              ? "Listen to the full story"
+              : "Listen to this story",
           detail: openSpan ? fmtLength(openSpan.end - openSpan.start) : "",
           disabled: !openSpan,
           playing: playingOpen,
           onToggle: toggleStory,
+          // The line stays while paused, so it is plain the place is kept.
           progress:
-            playingOpen && openSpan
+            (playingOpen || pausedInOpen) && openSpan
               ? (player.currentTime - openSpan.start) / (openSpan.end - openSpan.start)
               : undefined,
         }
@@ -211,7 +304,8 @@ export function BriefApp({ brief }: { brief: Brief }) {
           disabled: false,
           playing: player.isPlaying,
           onToggle: toggleBrief,
-          progress: briefPlaying ? player.currentTime / player.briefEnd : undefined,
+          progress:
+            briefPlaying || pausedMidway("brief") ? player.currentTime / player.briefEnd : undefined,
         };
 
   const notToday = brief.date !== todayKey();
@@ -228,7 +322,7 @@ export function BriefApp({ brief }: { brief: Brief }) {
           onAgain={() => setIndex(0)}
         />
       ) : (
-        <div className="mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-28">
+        <div className="mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-36">
           <header className="pt-4">
             <div className="flex gap-1" aria-hidden="true">
               {top.map((t, i) => (
@@ -252,8 +346,11 @@ export function BriefApp({ brief }: { brief: Brief }) {
             </div>
           </header>
 
+          {/* The card is the brief itself: what happened, then the three
+              things worth knowing. Enough to understand the story without
+              opening it. */}
           <main
-            className="flex flex-1 cursor-pointer flex-col justify-center py-6"
+            className="flex-1 cursor-pointer pb-4 pt-7"
             onClick={onCardClick}
             onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
             onTouchEnd={onTouchEnd}
@@ -264,18 +361,30 @@ export function BriefApp({ brief }: { brief: Brief }) {
                 {shown + 1} of {count}
               </span>
             </p>
-            <h1 className="mt-3 text-[2rem] font-bold leading-[1.1] tracking-tight">
+            <h1 className="mt-2.5 text-[1.75rem] font-bold leading-[1.12] tracking-tight">
               {top[shown].story.headline}
             </h1>
-            <p className="mt-4 text-[1.0625rem] leading-relaxed text-ink/80">
-              {top[shown].story.summary}
-            </p>
-            <div className="mt-7 flex gap-3">
+            <p className="mt-3.5 text-[1.0625rem] leading-relaxed">{top[shown].story.summary}</p>
+
+            {top[shown].story.points.length > 0 && (
+              <ul className="mt-5 space-y-3 border-t border-line pt-5 text-[1rem] leading-snug">
+                {top[shown].story.points.map((point, i) => (
+                  <li key={i} className="flex gap-3">
+                    <span className="mt-[0.5rem] h-1.5 w-1.5 flex-none rounded-full bg-leaf" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <p className="mt-5 text-[0.8125rem] text-moss">Reported by {top[shown].story.source}</p>
+
+            <div className="mt-5 flex gap-3">
               <button
-                onClick={() => show({ browsing: false, story: top[shown].story.id })}
+                onClick={() => readMore(top[shown], { listen: briefPlaying, card: shown })}
                 className="min-h-12 flex-1 rounded-2xl bg-ink font-semibold text-white"
               >
-                Full story
+                Read more
               </button>
               <button
                 onClick={startAsking}
@@ -286,18 +395,6 @@ export function BriefApp({ brief }: { brief: Brief }) {
             </div>
           </main>
 
-          <nav className="flex justify-between text-[0.9375rem] font-semibold text-moss">
-            <button
-              onClick={() => go(shown - 1)}
-              disabled={shown === 0}
-              className="-ml-2 min-h-11 px-2 disabled:invisible"
-            >
-              Back
-            </button>
-            <button onClick={() => go(shown + 1)} className="-mr-2 min-h-11 px-2 text-ink">
-              {shown === count - 1 ? "Finish" : "Next"}
-            </button>
-          </nav>
         </div>
       )}
 
@@ -307,18 +404,43 @@ export function BriefApp({ brief }: { brief: Brief }) {
             story={open.story}
             sectionTitle={open.section}
             date={brief.date}
-            onBack={() => history.back()}
+            onBack={backToToday}
           />
         </div>
       )}
 
-      {!asking && <PlayerBar {...bar} onAsk={startAsking} />}
+      {!asking && (
+        <PlayerBar
+          {...bar}
+          onAsk={startAsking}
+          above={
+            onCards && (
+              // Back and Next stay within reach however long the card is.
+              <nav className="bg-gradient-to-t from-field from-60% to-transparent pt-4">
+                <div className="mx-auto flex max-w-md justify-between px-6 text-[0.9375rem] font-semibold text-moss">
+                  <button
+                    onClick={() => go(shown - 1)}
+                    disabled={shown === 0}
+                    className="-ml-2 min-h-11 px-2 disabled:invisible"
+                  >
+                    Back
+                  </button>
+                  <button onClick={() => go(shown + 1)} className="-mr-2 min-h-11 px-2 text-ink">
+                    {shown === count - 1 ? "Finish" : "Next"}
+                  </button>
+                </div>
+              </nav>
+            )
+          }
+        />
+      )}
 
       {asking && (
         <VoiceAsk
           date={brief.date}
           storyId={askAbout?.story.id}
           about={askAbout?.story.headline ?? "today's brief"}
+          onCommand={runCommand}
           onClose={stopAsking}
         />
       )}

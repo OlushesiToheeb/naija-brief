@@ -9,6 +9,7 @@ const section = (id: string, headlines: string[]): BriefSection => ({
     id: `${id}-${i + 1}`,
     headline,
     summary: "",
+    points: [],
     source: "x",
     link: `https://example.com/${id}/${i}`,
     publishedAt: null,

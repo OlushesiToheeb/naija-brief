@@ -8,8 +8,24 @@ const MAX_HTML_CHARS = 600_000;
 const MAX_TEXT_CHARS = 8_000; // Cap on the clean text handed to the model.
 const MIN_TEXT_CHARS = 200; // Below this the extraction is treated as a miss.
 
+// A tag, allowing ">" inside a quoted attribute value. A plain /<[^>]+>/ stops
+// at the first ">", so an attribute like href="a->b" would leak into the text.
+const TAG = /<(?:"[^"]*"|'[^']*'|[^'">])*>/g;
+
+// Lines publishers add around the story that are not the story.
+const BOILERPLATE = [
+  /^kindly share this story:?\s*/i,
+  /\s*read more:?\s*https?:\/\/\S*\s*$/i,
+  /\s*the post .{0,200} appeared first on .{0,80}\.?\s*$/i,
+];
+const PROMO = /^(download .{0,40} app|share this|follow us|subscribe to|all rights reserved|copyright)\b/i;
+
 export function stripHtml(html = ""): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  let text = decodeEntities(html.replace(/<!--[\s\S]*?-->/g, " ").replace(TAG, " "))
+    .replace(/\s+/g, " ")
+    .trim();
+  for (const pattern of BOILERPLATE) text = text.replace(pattern, "");
+  return text.trim();
 }
 
 /**
@@ -47,12 +63,14 @@ export async function fetchArticleText(url: string): Promise<string | null> {
  * the text of each <p>, and fall back to the whole page if there are none.
  */
 export function extractArticle(html: string): string {
-  let cleaned = html;
+  // Comments first: publishers leave commented-out markup in their pages, and
+  // a <p> inside a comment is not part of the article.
+  let cleaned = html.replace(/<!--[\s\S]*?-->/g, " ");
   for (const tag of BLOCK_TAGS) {
     cleaned = cleaned.replace(new RegExp(`<${tag}[\\s\\S]*?<\\/${tag}>`, "gi"), " ");
   }
   const paragraphs = [...cleaned.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
     .map((m) => stripHtml(m[1]))
-    .filter(Boolean);
+    .filter((p) => p && !PROMO.test(p));
   return (paragraphs.length ? paragraphs.join("\n\n") : stripHtml(cleaned)).trim();
 }

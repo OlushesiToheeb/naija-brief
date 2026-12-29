@@ -20,7 +20,8 @@ export function StoryPage({
   const href = safeUrl(story.link);
   const minutes = readMinutes(
     story.summary,
-    ...(story.full ? [...story.full.keyPoints, ...story.full.parts.map((p) => p.text)] : []),
+    ...story.points,
+    ...(story.full ? story.full.parts.map((p) => p.text) : []),
   );
 
   return (
@@ -31,7 +32,7 @@ export function StoryPage({
           className="-ml-2 flex min-h-11 items-center gap-1 pr-3 text-[0.9375rem] text-moss"
         >
           <BackIcon />
-          Today
+          Back to today
         </button>
 
         <p className="mt-3 text-[0.8125rem] font-semibold text-leaf">{sectionTitle}</p>
@@ -42,25 +43,27 @@ export function StoryPage({
           {minutes} min read. Reported by {story.source}.
         </p>
 
-        {story.full ? (
-          <>
-            <ul className="mt-5 space-y-2.5 rounded-2xl bg-wash p-4 text-[0.9375rem] leading-snug">
-              {story.full.keyPoints.map((point, i) => (
-                <li key={i} className="flex gap-3">
-                  <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-leaf" />
-                  <span>{point}</span>
-                </li>
-              ))}
-            </ul>
-            {story.full.parts.map((part) => (
-              <section key={part.heading} className="mt-6">
-                <h2 className="text-[0.9375rem] font-bold">{part.heading}</h2>
-                <p className="mt-1.5 text-[1.0625rem] leading-relaxed text-ink/90">{part.text}</p>
-              </section>
+        {story.points.length > 0 && (
+          <ul className="mt-5 space-y-2.5 rounded-2xl bg-wash p-4 text-[0.9375rem] leading-snug">
+            {story.points.map((point, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="mt-[0.45rem] h-1.5 w-1.5 flex-none rounded-full bg-leaf" />
+                <span>{point}</span>
+              </li>
             ))}
-          </>
+          </ul>
+        )}
+
+        {story.full ? (
+          story.full.parts.map((part) => (
+            <section key={part.heading} className="mt-6">
+              <h2 className="text-[0.9375rem] font-bold">{part.heading}</h2>
+              <p className="mt-1.5 text-[1.0625rem] leading-relaxed text-ink/90">{part.text}</p>
+            </section>
+          ))
         ) : (
-          <p className="mt-5 text-[1.0625rem] leading-relaxed">{story.summary}</p>
+          // The full version could not be written today; the summary stands in.
+          <p className="mt-6 text-[1.0625rem] leading-relaxed">{story.summary}</p>
         )}
 
         <section className="mt-8 border-t border-line pt-5">

@@ -14,6 +14,7 @@ export function PlayerBar({
   progress,
   disabled,
   onAsk,
+  above,
 }: {
   playing: boolean;
   onToggle: () => void;
@@ -23,9 +24,13 @@ export function PlayerBar({
   progress?: number;
   disabled?: boolean;
   onAsk: () => void;
+  /** A row that stays put just above the bar, such as Back and Next. */
+  above?: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper">
+    <div className="fixed inset-x-0 bottom-0 z-30">
+      {above}
+      <div className="border-t border-line bg-paper">
       {progress !== undefined && (
         <div className="h-0.5 bg-line" aria-hidden="true">
           <div className="h-full bg-leaf" style={{ width: `${Math.min(100, progress * 100)}%` }} />
@@ -51,6 +56,7 @@ export function PlayerBar({
         >
           <MicIcon />
         </button>
+      </div>
       </div>
     </div>
   );
