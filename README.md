@@ -1,20 +1,23 @@
 # Naija Brief
 
-A Nigeria-first morning news briefing, read aloud. Six sections: politics,
-tech, business, markets, sport and the world. You can stop the audio and ask a
-question about what you just heard.
+A Nigeria-first morning news briefing. Five stories, one at a time, to read or
+to hear. Each has a full version inside the app, and you can ask a question
+about any of them.
 
 ## How it works
 
 1. **06:00 Lagos time.** A scheduled GitHub Actions job runs `npm run brief`.
 2. **Fetch.** The script pulls about 20 Nigerian and world news feeds.
-3. **Write.** A language model (through OpenRouter) writes a spoken script for
-   each section, plus an intro and a sign-off.
-4. **Record.** The Kokoro voice model, running inside the job, records it as
-   one MP3.
+3. **Write.** A language model (through OpenRouter) picks up to five stories
+   per section and writes each for the screen and for the voice. It then
+   writes a full version of every story, in its own words, from the article.
+   That is about 37 model calls a day.
+4. **Record.** The Kokoro voice model, running inside the job, records one MP3:
+   the intro, the top five, the sign-off, then every other story.
 5. **Save.** The script saves one JSON file and one MP3 for the day.
-6. **Listen.** The Next.js app reads the latest files and plays them. Questions
-   go to `POST /api/ask`, which answers from the saved article text.
+6. **Use.** The Next.js app shows the top five one at a time and follows the
+   voice as it reads. Questions go to `POST /api/ask`, which answers from the
+   saved article text.
 
 There is no database and no always-on backend.
 

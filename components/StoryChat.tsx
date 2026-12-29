@@ -44,39 +44,37 @@ export function StoryChat({
   };
 
   return (
-    <div className="mt-4">
+    <div className="mt-3">
       {(log.length > 0 || pending) && (
-        <div className="mb-2 flex flex-col gap-2">
+        <div className="mb-3 flex flex-col gap-2">
           {log.map((m, i) => (
             <div
               key={i}
-              className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-[0.95rem] leading-relaxed ${
+              className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[0.9375rem] leading-relaxed ${
                 m.role === "user"
-                  ? "self-end rounded-br-sm bg-bottle text-cream"
+                  ? "self-end rounded-br-md bg-leaf text-white"
                   : m.error
-                    ? "self-start rounded-bl-sm border border-coral/40 bg-coral/[0.06] text-coral-deep"
-                    : "self-start rounded-bl-sm border border-line bg-paper text-ink"
+                    ? "self-start rounded-bl-md border border-line text-moss"
+                    : "self-start rounded-bl-md bg-wash"
               }`}
             >
               {m.content}
             </div>
           ))}
-          {pending && (
-            <div className="self-start text-sm text-taupe">thinking…</div>
-          )}
+          {pending && <div className="self-start text-sm text-moss">Finding the answer…</div>}
         </div>
       )}
       <form className="flex gap-2" onSubmit={submit}>
         <input
-          className="min-w-0 flex-1 rounded-full border border-line bg-paper px-4 py-2.5 text-ink placeholder:text-taupe/60 focus-visible:border-coral"
+          className="min-h-12 min-w-0 flex-1 rounded-full bg-wash px-4 placeholder:text-moss"
           type="text"
-          placeholder="Ask about this story…"
+          placeholder="What do you want to know?"
           aria-label="Ask about this story"
           value={input}
           onChange={(e) => setInput(e.target.value)}
         />
         <button
-          className="flex-none rounded-full bg-coral px-4 font-display font-semibold text-cream transition hover:bg-coral-deep disabled:opacity-50"
+          className="min-h-12 flex-none rounded-full bg-ink px-5 font-semibold text-white disabled:opacity-50"
           type="submit"
           disabled={pending}
         >

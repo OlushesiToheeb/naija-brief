@@ -1,5 +1,4 @@
-import { BriefView } from "../components/BriefView";
-import { Masthead } from "../components/Masthead";
+import { BriefApp } from "../components/BriefApp";
 import { loadBrief } from "../lib/store";
 import { toWire } from "../lib/types";
 
@@ -10,24 +9,18 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const stored = await loadBrief();
 
-  return (
-    <div className="mx-auto max-w-[46rem] px-5 pb-40 pt-8 sm:px-7">
-      <Masthead />
-      <main>
-        {stored ? (
-          // toWire drops the article text; the page never reads it.
-          <BriefView brief={toWire(stored)} />
-        ) : (
-          <section className="animate-rise rounded-[1.5rem] border border-line bg-paper p-7">
-            <h2 className="font-display text-2xl font-semibold text-ink">No briefing yet</h2>
-            <p className="mt-2 max-w-[46ch] text-taupe">
-              Naija Brief gathers the morning&apos;s news from Nigerian and world sources,
-              writes a spoken summary, and reads it to you. The first edition lands at 6am
-              Lagos time.
-            </p>
-          </section>
-        )}
+  if (!stored) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">
+        <h1 className="text-3xl font-bold tracking-tight">No brief yet</h1>
+        <p className="mt-3 text-moss">
+          Each morning Naija Brief picks the five stories that matter, tells them in plain words
+          and reads them to you. The first edition arrives at 6am Lagos time.
+        </p>
       </main>
-    </div>
-  );
+    );
+  }
+
+  // toWire leaves out the article text and the spoken script; the page reads neither.
+  return <BriefApp brief={toWire(stored)} />;
 }

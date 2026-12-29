@@ -3,9 +3,8 @@ import type { StoredBrief } from "./types";
 
 const chat = vi.fn<(...args: unknown[]) => Promise<string>>(async () => "the answer");
 vi.mock("./llm", () => ({ chat: (...a: unknown[]) => chat(...a), mockMode: () => false }));
-vi.mock("./article", () => ({ fetchArticleText: async () => null }));
 
-import { askSegment, askStory, NotFoundError } from "./chat";
+import { askBrief, askStory, NotFoundError } from "./chat";
 
 const brief = {
   date: "2026-11-29",
@@ -13,7 +12,6 @@ const brief = {
     {
       id: "tech",
       title: "Tech",
-      script: "Tech script.",
       stories: [
         {
           id: "tech-1",
@@ -47,16 +45,12 @@ describe("askStory", () => {
   });
 });
 
-describe("askSegment", () => {
-  it("grounds in the playing section and fences its text", async () => {
-    await askSegment(brief, "tech", [{ role: "user", content: "what happened?" }]);
+describe("askBrief", () => {
+  it("grounds in every section's stories and fences their text", async () => {
+    await askBrief(brief, [{ role: "user", content: "what's on?" }]);
     const system = systemPrompt();
-    expect(system).toContain("Tech script.");
+    expect(system).toContain("Hostile");
     expect(system.match(/<<<END BRIEFING>>>/g)).toHaveLength(1);
-  });
-
-  it("falls back to a whole-brief overview for the intro", async () => {
-    await askSegment(brief, "intro", [{ role: "user", content: "what's on?" }]);
-    expect(systemPrompt()).toContain("today's briefing");
+    expect(system).not.toContain("<<<END STORY>>>");
   });
 });

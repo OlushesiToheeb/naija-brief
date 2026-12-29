@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "./api";
+import { parseCommand, type Command } from "./commands";
 
 export type AskStatus =
   | "idle"
@@ -49,7 +50,11 @@ export interface VoiceAsk {
   stop: () => void;
 }
 
-export function useVoiceAsk(date: string, segmentId: string): VoiceAsk {
+export function useVoiceAsk(
+  date: string,
+  storyId: string | undefined,
+  onCommand: (command: Command) => void,
+): VoiceAsk {
   const [status, setStatus] = useState<AskStatus>("idle");
   const [transcript, setTranscript] = useState("");
   const [answer, setAnswer] = useState("");
@@ -87,11 +92,15 @@ export function useVoiceAsk(date: string, segmentId: string): VoiceAsk {
       if (!q) return;
       recRef.current?.abort();
       submittedRef.current = true;
+      // "Read more on this" or "go back to today" steers the app; it is not a
+      // question for the model.
+      const command = parseCommand(q);
+      if (command) return onCommand(command);
       setTranscript(q);
       setAnswer("");
       setError("");
       setStatus("thinking");
-      ask({ date, segmentId, messages: [{ role: "user", content: q }] })
+      ask({ date, storyId, messages: [{ role: "user", content: q }] })
         .then((reply) => {
           setAnswer(reply);
           setStatus("answering");
@@ -102,7 +111,7 @@ export function useVoiceAsk(date: string, segmentId: string): VoiceAsk {
           setStatus("error");
         });
     },
-    [date, segmentId, speak],
+    [date, storyId, speak, onCommand],
   );
 
   const startListening = useCallback(() => {

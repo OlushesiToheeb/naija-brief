@@ -23,11 +23,6 @@ export interface FetchedSection extends SectionConfig {
 type FeedItem = Parser.Item & { contentEncoded?: string };
 
 const parser = new Parser<object, FeedItem>({
-  timeout: 20_000,
-  headers: {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) NaijaBrief/2.0",
-    Accept: "application/rss+xml, application/xml, text/xml, */*",
-  },
   customFields: { item: [["content:encoded", "contentEncoded"]] },
 });
 
@@ -45,7 +40,17 @@ function toStory(item: FeedItem, source: string): RawStory {
 }
 
 async function fetchFeed(feed: FeedSource): Promise<RawStory[]> {
-  const parsed = await parser.parseURL(feed.url);
+  // fetch, not the parser's own downloader: on a timeout that one leaves its
+  // socket open, and an open socket keeps the finished script from exiting.
+  const res = await fetch(feed.url, {
+    signal: AbortSignal.timeout(20_000),
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) NaijaBrief/2.0",
+      Accept: "application/rss+xml, application/xml, text/xml, */*",
+    },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const parsed = await parser.parseString(await res.text());
   return (parsed.items || []).slice(0, 12).map((i) => toStory(i, feed.source));
 }
 
